@@ -59,7 +59,13 @@ https://github.com/10ta/userscripts/releases/latest/download/toolkit.user.js
 
 ### 本地改动记录
 
-- `south-plus-plus.user.js`：去掉了星空背景的星星层和 `spp-star-move` 动画，只保留静态夜空渐变。原因是约 900 个 `box-shadow` 一直在位移，再加上玻璃卡的 `backdrop-filter` 每帧重算，非常耗资源。改动位于 `initStarfield()`（CSS 和 `mount()`），并删掉了 `SPP_STAR_LAYERS` / `SPP_STAR_PTS` / `sppStarShadow`。覆盖新版后，在 `initStarfield` 里重新删掉这些即可。
+`south-plus-plus.user.js`（上游 3.13）的改动都带有 `[local perf]` 注释，覆盖新版后搜这个标记逐处补回。目的是让页面空闲时不再持续重绘（CPU/GPU 发热）：
+
+- **「装饰动效循环播放」默认改为关**（`spp_fx_loop`）：设置项定义、设置面板、`fxLoopOn()` 三处的默认值 `true` → `false`，提示文字同步修改。
+- **动效总闸覆盖所有无限动画**：上游的 `FX_LESS_SEL` 是手写名单，漏了图墙无图卡片的扫光、站外导航转盘、版头 loader 等。在 `fxLoopOn()` 后面加了 `collectInfiniteAnimSelectors()` / `fxScope()` / `buildFxAutoCss()`，并改写了 `applyFxGate()`、`initFxGate()`：扫描样式表，把所有 `infinite` 规则生成 `html.spp-fx-less …{animation:none}`，写进 `<style id="spp-fx-auto">`（悬停才触发的动画、星空流动不受影响）。
+- **首页星图（`initEnhancedGalaxy`）**：动效关时 `start()` 只画一帧静态星图，不再跑 60fps 的 rAF（原来每秒写入约 1200 次 style）；`selectPlanet()` 和 `paintNodeStyle()` 末尾补了 `if (!raf) paint(0);`。
+- **站外导航转盘（`buildFriendChrono`）**：动效关时巡航从 rAF 改为 250ms 定时器（`flkSchedule()`，`stopRaf()` 同步修改）；`flkUpdateTelemetry()` 的百分秒改用 `nodeValue` 写入、日期只在变化时写，避免每 35ms 唤醒一次监听 body 的 MutationObserver。
+- 旧版对 `initStarfield()` 的改动（删掉星星层）不再需要：上游已把星空流动改为可选项 `spp_star_motion`，默认关闭（星星静止）。
 
 **新功能放哪里：**
 
