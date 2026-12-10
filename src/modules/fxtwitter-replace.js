@@ -3,10 +3,21 @@
  * fxtwitter.com link without tracking parameters:
  *
  * - Plain left click (or Enter) on the timestamp copies the fxtwitter link and
- *   shows a short toast, instead of opening the post.
+ *   floats a small "copied" bubble next to it, instead of opening the post.
  * - The href itself is rewritten just in time (pointer / focus), so "Copy link
  *   address", middle-click, Ctrl/Cmd-click and dragging also give the fxtwitter URL.
  * No DOM scanning or observers: everything reacts to events on the timestamp link.
+ *
+ * Robustness notes (the first version silently did nothing on some setups):
+ * - Elements are recognised by duck typing, not `instanceof Element`: in Firefox
+ *   the script can run in a sandbox whose Element is not the page's.
+ * - Listeners sit on window in the capture phase, the earliest point an event
+ *   can be seen, so no page handler can stop or navigate it first.
+ * - Copying tries the page Clipboard API (inside the click, so it has user
+ *   activation), then GM_setClipboard. The bubble only says "copied" when one
+ *   of them did; otherwise it says it failed and the reason goes to the console.
+ * - The bubble is styled inline and animated with the Web Animations API, so it
+ *   does not depend on GM_addStyle reaching the page.
  */
 const FX_HOST = 'fxtwitter.com';
 const STATUS_PATH = /^\/([^/]+)\/status\/(\d+)/;
@@ -21,13 +32,14 @@ function toFx(href) {
 register({
   id: 'fxtwitter-link',
   name: '点时间戳复制 fxtwitter 链接',
-  description: 'Post timestamp links on X/Twitter point to fxtwitter.com (tracking parameters removed).',
+  description: 'Click a post timestamp on X/Twitter to copy its fxtwitter.com link (tracking parameters removed).',
   enabledByDefault: true,
   match: [/(^|\.)x\.com$/, /(^|\.)twitter\.com$/],
   run(ctx) {
     // The post's timestamp link: an <a> that wraps a <time> element.
     const timestampLink = e => {
-      const a = e.target instanceof Element && e.target.closest('a[href]');
+      const t = e.target;
+      const a = t && typeof t.closest === 'function' ? t.closest('a[href]') : null;
       return a && a.querySelector('time') ? a : null;
     };
 
@@ -37,44 +49,76 @@ register({
       if (fx && a.href !== fx) a.setAttribute('href', fx);
     };
     for (const type of ['pointerover', 'focusin', 'contextmenu', 'mousedown']) {
-      document.addEventListener(type, rewrite, true);
+      window.addEventListener(type, rewrite, true);
     }
 
-    ctx.addStyle(`
-      #tk-fx-toast {
-        position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
-        z-index: 2147483647; padding: 8px 16px; border-radius: 999px;
-        background: rgb(29, 155, 240); color: #fff; font: 14px/1.4 system-ui, sans-serif;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, .3); pointer-events: none;
-        transition: opacity .2s; opacity: 0;
+    const copy = async text => {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (err) {
+        ctx.log('navigator.clipboard failed, trying GM_setClipboard', err);
       }
-      #tk-fx-toast.show { opacity: 1; }
-    `);
-    let toastTimer;
-    const toast = text => {
-      let el = document.getElementById('tk-fx-toast');
-      if (!el) {
-        el = document.createElement('div');
-        el.id = 'tk-fx-toast';
-        document.body.appendChild(el);
+      try {
+        GM_setClipboard(text, 'text');
+        return true;
+      } catch (err) {
+        console.error('[toolkit:fxtwitter-link] GM_setClipboard failed', err);
+        return false;
       }
-      el.textContent = text;
-      el.classList.add('show');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 1500);
     };
 
-    // Registered on document in the capture phase, so it runs before X's own
-    // (React) click handling and can stop the in-app navigation.
-    document.addEventListener('click', e => {
+    // Small bubble above the clicked point that floats up and fades out.
+    let bubble;
+    const float = (text, ok, x, y) => {
+      if (bubble) bubble.remove();
+      bubble = document.createElement('div');
+      bubble.textContent = text;
+      Object.assign(bubble.style, {
+        position: 'fixed',
+        left: `${Math.min(Math.max(x, 90), innerWidth - 90)}px`,
+        top: `${Math.max(y - 10, 40)}px`,
+        zIndex: '2147483647',
+        padding: '6px 12px',
+        borderRadius: '999px',
+        background: ok ? 'rgb(0, 186, 124)' : 'rgb(244, 33, 46)',
+        color: '#fff',
+        font: '600 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif',
+        whiteSpace: 'nowrap',
+        boxShadow: '0 4px 14px rgba(0, 0, 0, .35)',
+        pointerEvents: 'none',
+        transform: 'translate(-50%, -100%)',
+      });
+      document.documentElement.appendChild(bubble);
+      const el = bubble;
+      el.animate([
+        { opacity: 0, transform: 'translate(-50%, -60%) scale(.9)' },
+        { opacity: 1, transform: 'translate(-50%, -100%) scale(1)', offset: 0.15 },
+        { opacity: 1, transform: 'translate(-50%, -130%)', offset: 0.75 },
+        { opacity: 0, transform: 'translate(-50%, -170%)' },
+      ], { duration: 1600, easing: 'ease-out', fill: 'forwards' })
+        .finished.then(() => el.remove(), () => {});
+    };
+
+    window.addEventListener('click', e => {
       if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       const a = timestampLink(e);
       const fx = a && toFx(a.href);
       if (!fx) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      GM_setClipboard(fx, 'text');
-      toast('已复制 fxtwitter 链接');
+
+      // Mouse clicks: show at the pointer. Keyboard (Enter, detail 0): at the link.
+      let { clientX: x, clientY: y } = e;
+      if (!e.detail) {
+        const r = a.getBoundingClientRect();
+        x = r.left + r.width / 2;
+        y = r.top;
+      }
+      copy(fx).then(ok => {
+        ctx.log(ok ? 'copied' : 'copy failed', fx);
+        float(ok ? '✓ 已复制 fxtwitter 链接' : '✗ 复制失败（详情见控制台）', ok, x, y);
+      });
     }, true);
   },
 });

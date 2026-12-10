@@ -17,7 +17,7 @@ https://github.com/10ta/userscripts/releases/latest/download/toolkit.user.js
 |---|---|---|---|
 | 字体替换 (`font-inject`) | 按网站（预置 0 个） | 全部 | Use my own sans / serif / mono font stacks on pages, keeping icon fonts intact. |
 | 改用衬线字体 (`font-serif`) | 按网站（预置 0 个） | 全部 | Use the serif stack of font-inject on this site. |
-| 点时间戳复制 fxtwitter 链接 (`fxtwitter-link`) | 开 | /(^|\.)x\.com$/ /(^|\.)twitter\.com$/ | Post timestamp links on X/Twitter point to fxtwitter.com (tracking parameters removed). |
+| 点时间戳复制 fxtwitter 链接 (`fxtwitter-link`) | 开 | /(^|\.)x\.com$/ /(^|\.)twitter\.com$/ | Click a post timestamp on X/Twitter to copy its fxtwitter.com link (tracking parameters removed). |
 | 隐藏分享按钮 (`x-hide-share`) | 开 | /(^|\.)x\.com$/ /(^|\.)twitter\.com$/ | Hide the Share button under posts on X/Twitter. |
 | 解除复制/右键限制 (`remove-web-limits`) | 按网站（预置 61 个） | 全部 | Unblock copy, cut, text selection and the context menu on sites that disable them. |
 | Twemoji 替换 (`twemoji-everywhere`) | 开 | 全部 | Map common emoji font names to the locally installed Twemoji (COLR) font. |
