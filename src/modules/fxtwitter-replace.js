@@ -8,7 +8,7 @@
  *   address", middle-click, Ctrl/Cmd-click and dragging also give the fxtwitter URL.
  * No DOM scanning or observers: everything reacts to events on the timestamp link.
  *
- * Robustness notes (the first version silently did nothing on some setups):
+ * Robustness notes (earlier versions silently did nothing once X changed its markup):
  * - Elements are recognised by duck typing, not `instanceof Element`: in Firefox
  *   the script can run in a sandbox whose Element is not the page's.
  * - Listeners sit on window in the capture phase, the earliest point an event
@@ -21,6 +21,7 @@
  */
 const FX_HOST = 'fxtwitter.com';
 const STATUS_PATH = /^\/([^/]+)\/status\/(\d+)/;
+const STATUS_ONLY = /^\/[^/]+\/status\/\d+\/?$/;
 
 function toFx(href) {
   let url;
@@ -36,11 +37,21 @@ register({
   enabledByDefault: true,
   match: [/(^|\.)x\.com$/, /(^|\.)twitter\.com$/],
   run(ctx) {
-    // The post's timestamp link: an <a> that wraps a <time> element.
+    // The post's timestamp link. X used to wrap it in <time>; since late 2026 it is
+    // a bare text link to /<user>/status/<id>. Other links to that exact URL
+    // ("Show more", "Show this thread", ...) have no digits, and media links have
+    // a longer path (/photo/1, /analytics, /quotes), so a short text with a digit
+    // ("12:13 AM · Nov 4, 2025", "5h", "11月4日") marks the timestamp.
     const timestampLink = e => {
       const t = e.target;
       const a = t && typeof t.closest === 'function' ? t.closest('a[href]') : null;
-      return a && a.querySelector('time') ? a : null;
+      if (!a) return null;
+      if (a.querySelector('time')) return a;
+      let path;
+      try { path = new URL(a.href).pathname; } catch { return null; }
+      if (!STATUS_ONLY.test(path) || a.querySelector('img, svg, video')) return null;
+      const text = a.textContent.trim();
+      return text.length <= 60 && /\d/.test(text) ? a : null;
     };
 
     const rewrite = e => {
