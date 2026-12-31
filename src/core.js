@@ -25,17 +25,8 @@
 
 const MODULES = [];
 
-function register(mod) {
-  if (!mod || !mod.id || typeof mod.run !== 'function') {
-    console.error('[toolkit] invalid module', mod);
-    return;
-  }
-  if (MODULES.some(m => m.id === mod.id)) {
-    console.error(`[toolkit] duplicate module id: ${mod.id}`);
-    return;
-  }
-  MODULES.push(mod);
-}
+// Shape and unique ids are checked at build time (scripts/build.mjs).
+const register = mod => MODULES.push(mod);
 
 const storageKey = id => `enabled:${id}`;
 
@@ -134,10 +125,6 @@ function exportLocalDiffs(mods) {
   return lines.join('\n');
 }
 
-function clearLocalDiffs(mods) {
-  for (const mod of mods.filter(m => m.scope === 'site')) setLocalDiff(mod, { add: [], remove: [] });
-}
-
 function matchesPage(mod) {
   if (!mod.match || mod.match.length === 0) return true;
   const host = location.hostname;
@@ -182,21 +169,17 @@ function runModules() {
 
 // Menu: one toggle per module applicable to this page.
 // Toggling reloads the page, because most modules act at document-start.
-let menuHandles = [];
-
 // Userscript menus are flat, so child items are drawn with a "└" prefix.
 const CHILD = '└ ';
 
 function buildMenu() {
-  for (const h of menuHandles) GM_unregisterMenuCommand(h);
-  menuHandles = [];
   // Script managers treat commands with the same caption as one command: a later
   // registration silently replaces the earlier one (e.g. the second "导出本地改动").
   // Keep every caption unique with invisible zero-width spaces, and pass a unique id.
   let seq = 0;
   const add = (label, fn, title) => {
     seq += 1;
-    menuHandles.push(GM_registerMenuCommand(label + '\u200B'.repeat(seq), fn, { id: `toolkit-${seq}`, title: title || '' }));
+    GM_registerMenuCommand(label + '\u200B'.repeat(seq), fn, { id: `toolkit-${seq}`, title: title || '' });
   };
 
   const visible = MODULES.filter(matchesPage);
@@ -221,7 +204,7 @@ function buildMenu() {
       const diff = exportLocalDiffs(group);
       if (!diff) return alert('没有本地改动。');
       if (confirm(`清除后，这些网站恢复为代码中 defaultSites 的状态。确定清除？\n\n${diff}`)) {
-        clearLocalDiffs(group);
+        for (const m of group.filter(m => m.scope === 'site')) setLocalDiff(m, { add: [], remove: [] });
         location.reload();
       }
     });

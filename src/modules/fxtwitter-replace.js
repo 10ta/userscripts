@@ -19,15 +19,12 @@
  * - The bubble is styled inline and animated with the Web Animations API, so it
  *   does not depend on GM_addStyle reaching the page.
  */
-const FX_HOST = 'fxtwitter.com';
-const STATUS_PATH = /^\/([^/]+)\/status\/(\d+)/;
+const STATUS_PATH = /^\/[^/]+\/status\/\d+/;
 const STATUS_ONLY = /^\/[^/]+\/status\/\d+\/?$/;
 
-function toFx(href) {
-  let url;
-  try { url = new URL(href); } catch { return null; }
-  const m = url.pathname.match(STATUS_PATH);
-  return m ? `https://${FX_HOST}/${m[1]}/status/${m[2]}` : null;
+function toFx(a) {
+  const m = a.pathname?.match(STATUS_PATH);
+  return m ? `https://fxtwitter.com${m[0]}` : null;
 }
 
 register({
@@ -47,16 +44,14 @@ register({
       const a = t && typeof t.closest === 'function' ? t.closest('a[href]') : null;
       if (!a) return null;
       if (a.querySelector('time')) return a;
-      let path;
-      try { path = new URL(a.href).pathname; } catch { return null; }
-      if (!STATUS_ONLY.test(path) || a.querySelector('img, svg, video')) return null;
+      if (!STATUS_ONLY.test(a.pathname) || a.querySelector('img, svg, video')) return null;
       const text = a.textContent.trim();
       return text.length <= 60 && /\d/.test(text) ? a : null;
     };
 
     const rewrite = e => {
       const a = timestampLink(e);
-      const fx = a && toFx(a.href);
+      const fx = a && toFx(a);
       if (fx && a.href !== fx) a.setAttribute('href', fx);
     };
     for (const type of ['pointerover', 'focusin', 'contextmenu', 'mousedown']) {
@@ -114,7 +109,7 @@ register({
     window.addEventListener('click', e => {
       if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       const a = timestampLink(e);
-      const fx = a && toFx(a.href);
+      const fx = a && toFx(a);
       if (!fx) return;
       e.preventDefault();
       e.stopImmediatePropagation();

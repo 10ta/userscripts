@@ -26,26 +26,18 @@ const moduleFiles = fs.readdirSync(moduleDir)
 // and collects metadata for the README table.
 const modules = [];
 for (const file of moduleFiles) {
-  const code = fs.readFileSync(path.join(moduleDir, file), 'utf8');
-  const sandbox = { register: m => modules.push({ ...m, file }) };
-  try {
-    vm.runInNewContext(code, sandbox, { filename: file });
-  } catch (err) {
-    console.error(`✗ ${file}: ${err.message}`);
-    process.exit(1);
-  }
-}
-const ids = modules.map(m => m.id);
-const dup = ids.find((id, i) => ids.indexOf(id) !== i);
-if (dup) {
-  console.error(`✗ duplicate module id: ${dup}`);
-  process.exit(1);
+  const register = m => {
+    if (!m?.id || typeof m.run !== 'function') throw new Error(`${file}: module needs an id and run()`);
+    if (modules.some(o => o.id === m.id)) throw new Error(`${file}: duplicate module id: ${m.id}`);
+    modules.push(m);
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(moduleDir, file), 'utf8'), { register }, { filename: file });
 }
 
 // Aggregate @match from modules is not needed: core filters by host at runtime.
 const grants = [
   'GM_addStyle', 'GM_getValue', 'GM_setValue', 'GM_deleteValue', 'GM_setClipboard',
-  'GM_registerMenuCommand', 'GM_unregisterMenuCommand', 'unsafeWindow',
+  'GM_registerMenuCommand', 'unsafeWindow',
 ];
 
 const header = [
@@ -78,12 +70,7 @@ const body = [
 const script = `${header}\n(function () {\n  'use strict';\n\n${indent(body)}})();\n`;
 
 // Final syntax check of the assembled file.
-try {
-  new vm.Script(script, { filename: 'toolkit.user.js' });
-} catch (err) {
-  console.error(`✗ assembled script has a syntax error: ${err.message}`);
-  process.exit(1);
-}
+new vm.Script(script, { filename: 'toolkit.user.js' });
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/toolkit.user.js'), script);
@@ -97,18 +84,11 @@ const standalone = fs.existsSync(standaloneDir)
   ? fs.readdirSync(standaloneDir).filter(f => f.endsWith('.user.js')).sort()
   : [];
 const standaloneVersions = [];
+const standaloneLinks = [];
 for (const file of standalone) {
   let code = fs.readFileSync(path.join(standaloneDir, file), 'utf8');
-  if (!/\/\/\s*==UserScript==/.test(code)) {
-    console.error(`✗ standalone/${file}: missing // ==UserScript== header`);
-    process.exit(1);
-  }
-  try {
-    new vm.Script(code, { filename: file });
-  } catch (err) {
-    console.error(`✗ standalone/${file}: ${err.message}`);
-    process.exit(1);
-  }
+  if (!/\/\/\s*==UserScript==/.test(code)) throw new Error(`standalone/${file}: missing // ==UserScript== header`);
+  new vm.Script(code, { filename: file });
   // Version: the script's own @version plus the time of the last commit that
   // touched this file, e.g. 0.6.4 → 0.6.4.202610132101. It only changes when
   // the file changes and always increases, so no manual bump is needed.
@@ -128,6 +108,8 @@ for (const file of standalone) {
   fs.writeFileSync(path.join(root, 'dist', metaFile),
     code.match(/^\/\/\s*==UserScript==[\s\S]*?^\/\/\s*==\/UserScript==/m)[0] + '\n');
   standaloneVersions.push(`${file}@${version}`);
+  const name = code.match(/^\/\/\s*@name\s+(.+)$/m)?.[1].trim() || file;
+  standaloneLinks.push(`- ${name}：${base}/${file}`);
 }
 
 function lastCommitStamp(relPath) {
@@ -153,18 +135,12 @@ if (fs.existsSync(readmePath)) {
     /<!-- modules:start -->[\s\S]*<!-- modules:end -->/,
     `<!-- modules:start -->\n${table}\n<!-- modules:end -->`,
   );
-  const nameOf = file => {
-    const m = fs.readFileSync(path.join(standaloneDir, file), 'utf8').match(/^\/\/\s*@name\s+(.+)$/m);
-    return m ? m[1].trim() : file;
-  };
-  const list = standalone.length
-    ? standalone.map(f => `- ${nameOf(f)}：${base}/${f}`).join('\n')
-    : '（暂无）';
+  const list = standaloneLinks.join('\n') || '（暂无）';
   fs.writeFileSync(readmePath, readme.replace(
     /<!-- standalone:start -->[\s\S]*<!-- standalone:end -->/,
     `<!-- standalone:start -->\n${list}\n<!-- standalone:end -->`,
   ));
 }
 
-console.log(`✓ built toolkit ${version} with ${modules.length} module(s): ${ids.join(', ')}`
+console.log(`✓ built toolkit ${version} with ${modules.length} module(s): ${modules.map(m => m.id).join(', ')}`
   + (standalone.length ? `; standalone: ${standaloneVersions.join(', ')}` : ''));
