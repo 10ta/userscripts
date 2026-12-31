@@ -20,13 +20,13 @@ const RULES = {
   zhihu: ['contextmenu', 'select', 'selectstart', 'copy', 'cut', 'dragstart', 'mousemove'],
 };
 
+// Like defaultSites, each entry also covers its subdomains.
 const RULE_BY_SITE = {
   'www.uslsoftware.com': 'plus',
   'www.longmabookcn.com': 'plus',
   'boke112.com': 'plus',
   'www.shangc.net': 'plus',
   'zhihu.com': 'zhihu',
-  'www.zhihu.com': 'zhihu',
 };
 
 register({
@@ -51,7 +51,8 @@ register({
   ],
   run(ctx) {
     const W = ctx.page;
-    const events = RULES[RULE_BY_SITE[ctx.host] || 'default'];
+    const ruleSite = Object.keys(RULE_BY_SITE).find(site => covers(site, ctx.host));
+    const events = RULES[RULE_BY_SITE[ruleSite] || 'default'];
     const blocked = new Set(events);
 
     // 1. Stop page handlers. Registered first (document-start, capture, on window),
