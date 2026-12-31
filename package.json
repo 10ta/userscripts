@@ -10,7 +10,6 @@
     "author": "10ta"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "new": "node scripts/new-module.mjs"
+    "build": "node scripts/build.mjs"
   }
 }

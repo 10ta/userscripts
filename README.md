@@ -82,11 +82,7 @@ https://github.com/10ta/userscripts/releases/latest/download/toolkit.user.js
 
 ## 新增功能
 
-```bash
-npm run new -- my-feature "我的新功能"   # 生成 src/modules/my-feature.js
-# 编辑 run(ctx) 里的逻辑
-npm run build                            # 本地构建到 dist/toolkit.user.js
-```
+新建 `src/modules/my-feature.js`，按下面的模块写法编写，然后执行 `npm run build`，本地构建到 `dist/toolkit.user.js`。
 
 把 `dist/toolkit.user.js` 的内容粘贴进 Tampermonkey 就能在本地测试。确认没问题后 push 到 main，GitHub Actions 会自动构建、发布 Release，已安装的脚本随后自动更新。
 
@@ -124,7 +120,6 @@ register({
 src/core.js           模块注册、开关菜单、运行时
 src/modules/*.js      每个文件一个功能（以 _ 开头的文件不会被打包）
 scripts/build.mjs     构建：拼接、语法检查、生成 README 功能表
-scripts/new-module.mjs 新建模块模板
 standalone/*.user.js  独立脚本，单独发布、单独安装
 ```
 
