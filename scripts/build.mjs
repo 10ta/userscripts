@@ -129,7 +129,7 @@ if (fs.existsSync(readmePath)) {
     '| 模块 | 默认 | 作用站点 | 说明 |',
     '|---|---|---|---|',
     ...modules.map(m =>
-      `| ${m.name} (\`${m.id}\`) | ${m.scope === 'site' ? `按网站（预置 ${(m.defaultSites || []).length} 个）` : (m.enabledByDefault ? '开' : '关')} | ${m.match?.length ? m.match.map(String).join(' ') : '全部'} | ${m.description || ''} |`),
+      `| ${m.name} (\`${m.id}\`) | ${m.scope === 'site' ? `按网站（预置 ${(m.defaultSites || []).length} 个）` : (m.enabledByDefault ? '开' : '关')} | ${m.match?.length ? m.match.map(String).join(' ').replaceAll('|', '\\|') : '全部'} | ${m.description || ''} |`),
   ].join('\n');
   const readme = fs.readFileSync(readmePath, 'utf8').replace(
     /<!-- modules:start -->[\s\S]*<!-- modules:end -->/,
